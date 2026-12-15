@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook: stop whole-file Reads of large source files.
+"""Claude Code PreToolUse hook (matcher: Read). Two blocks, both fail-open.
 
-Blocks (exit 2, message to the model) a Read of a source file over MAX_LINES that has no
-offset/limit, because a whole-file read of a large module costs far more than a graph lookup.
+1. Whole-file Read of a source file over MAX_LINES with no offset/limit: a graph lookup costs far less.
+2. Read of an image (png, jpg, jpeg, webp, gif). Each image adds about 1,500 tokens to every later
+   turn, so it stays in context for the rest of the session. Use browser_snapshot or get_page_text.
+   To lift the image block on purpose, create the flag file ~/.claude/allow-image-reads.
+
 Passes everything else. Fail-open: any error exits 0 so a hook bug never stalls work.
 """
 import json
@@ -11,10 +14,17 @@ import sys
 
 MAX_LINES = 400
 SOURCE_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".rb", ".cs"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+ALLOW_FLAG = os.path.join(os.path.expanduser("~"), ".claude", "allow-image-reads")
 BLOCK_MESSAGE = (
     "Large file ({lines} lines). Do not read it whole. Find the symbol with codebase-memory "
     "search_graph, then get_code_snippet for just that function or class. If you need a region, "
     "Read with offset and limit."
+)
+IMAGE_MESSAGE = (
+    "Image Read blocked. An image stays in context and costs about 1,500 tokens on every later turn. "
+    "For a web page use browser_snapshot or get_page_text. If a visual check is needed, say so to the user. "
+    "To allow image reads, create ~/.claude/allow-image-reads."
 )
 
 
@@ -29,9 +39,12 @@ def decide(event):
         return 0, ""
     tool_input = event.get("tool_input") or {}
     path = str(tool_input.get("file_path", ""))
+    ext = os.path.splitext(path)[1].lower()
+    if ext in IMAGE_EXTS and not os.path.exists(ALLOW_FLAG):
+        return 2, IMAGE_MESSAGE
     if tool_input.get("offset") or tool_input.get("limit"):
         return 0, ""
-    if os.path.splitext(path)[1].lower() not in SOURCE_EXTS or not os.path.isfile(path):
+    if ext not in SOURCE_EXTS or not os.path.isfile(path):
         return 0, ""
     lines = line_count(path)
     if lines > MAX_LINES:

@@ -1,6 +1,29 @@
 {
-  "_comment": "Merge the hooks block into ~/.claude/settings.json. Paths use $HOME so the file is portable. Other hooks (session reminders, lint, cost tracker) are described in docs/ARCHITECTURE.md.",
+  "_comment": "Merge the hooks block into ~/.claude/settings.json. Paths use $HOME so the file is portable. Other hooks (session reminders, lint, cost tracker) are described in docs/ARCHITECTURE.md. The nudge hooks never block; they add a line of context.",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/context-budget-nudge\" start",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/context-budget-nudge\" prompt",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Grep",
@@ -18,6 +41,16 @@
           {
             "type": "command",
             "command": "\"$HOME/.claude/hooks/cbm-read-gate\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/cbm-bash-gate\"",
             "timeout": 5
           }
         ]

@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Claude Code PreToolUse hook (matcher: Bash). Closes the two Bash paths that bypass the Read and Grep gates.
+
+1. Whole-file dump: cat / less / more of a source file over MAX_LINES lines.
+   head, tail and sed with an explicit range stay allowed: they are partial reads.
+2. Bare-identifier search with no path: grep / rg PATTERN where PATTERN is an identifier and
+   no path, glob or type scope is given. A grep that filters piped output is never blocked.
+
+Blocks with exit 2 and a message on stderr. Everything else passes.
+Fail-open: any parse or runtime error exits 0 so a hook bug never stalls work.
+Known limit: `cd X && cat file` resolves the file against the event cwd, not X.
+"""
+import json
+import os
+import re
+import shlex
+import sys
+
+MAX_LINES = 400
+SOURCE_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".rb", ".cs"}
+IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{2,}$")
+DUMP_WORDS = {"cat", "less", "more"}
+SEARCH_WORDS = {"grep", "rg"}
+VALUE_FLAGS = {"-e", "--regexp", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--glob", "-g", "-t", "--type"}
+SCOPE_FLAGS = {"--include", "--exclude", "--glob", "-g", "-t", "--type"}
+DUMP_MESSAGE = (
+    "Large file ({lines} lines). Do not dump it with cat. Find the symbol with codebase-memory "
+    "search_graph, then get_code_snippet. For a region, use sed -n 'START,ENDp' or Read with offset and limit."
+)
+SEARCH_MESSAGE = (
+    "Symbol lookup detected ('{pattern}', no path or glob). Use codebase-memory search_graph with "
+    "name_pattern, then get_code_snippet. For literal text, pass a path, glob or a non-identifier pattern."
+)
+
+
+def split_commands(command):
+    """Yield (words, piped_input) for each simple command in a shell line."""
+    for segment in re.split(r"&&|\|\||;", command):
+        for index, part in enumerate(segment.split("|")):
+            try:
+                words = shlex.split(part)
+            except ValueError:
+                continue
+            if words:
+                yield words, index > 0
+
+
+def grep_target(args):
+    """Return (pattern, scoped) for grep or rg arguments."""
+    pattern, positional, scoped, skip = None, [], False, False
+    for index, token in enumerate(args):
+        if skip:
+            skip = False
+            continue
+        if token in ("-e", "--regexp"):
+            pattern = args[index + 1] if index + 1 < len(args) else ""
+            skip = True
+            continue
+        if token in VALUE_FLAGS:
+            scoped = scoped or token in SCOPE_FLAGS
+            skip = True
+            continue
+        if token.startswith("-"):
+            scoped = scoped or token.split("=")[0] in SCOPE_FLAGS
+            continue
+        positional.append(token)
+    if pattern is None and positional:
+        pattern = positional.pop(0)
+    return pattern, scoped or bool(positional)
+
+
+def line_count(path):
+    with open(path, "rb") as handle:
+        return sum(1 for _ in handle)
+
+
+def decide(event, cwd):
+    """Return (exit_code, message) for one PreToolUse Bash event."""
+    if event.get("tool_name") != "Bash":
+        return 0, ""
+    command = str((event.get("tool_input") or {}).get("command", ""))
+    for words, piped_input in split_commands(command):
+        head = words[0]
+        if head in DUMP_WORDS:
+            for arg in words[1:]:
+                if arg.startswith("-"):
+                    continue
+                path = os.path.join(cwd, os.path.expanduser(arg))
+                if os.path.splitext(path)[1].lower() in SOURCE_EXTS and os.path.isfile(path):
+                    lines = line_count(path)
+                    if lines > MAX_LINES:
+                        return 2, DUMP_MESSAGE.format(lines=lines)
+        elif head in SEARCH_WORDS and not piped_input:
+            pattern, scoped = grep_target(words[1:])
+            if pattern and IDENTIFIER.match(pattern) and not scoped:
+                return 2, SEARCH_MESSAGE.format(pattern=pattern)
+    return 0, ""
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+        cwd = str(event.get("cwd") or os.getcwd())
+        code, message = decide(event, cwd)
+    except Exception:  # fail-open by design
+        return 0
+    if message:
+        print(message, file=sys.stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
