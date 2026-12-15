@@ -30,7 +30,8 @@ Most agent setups are a folder of prompts. This one is closer to an operating sy
 13. [Install](#install)
 14. [Reproduce the numbers](#reproduce-the-numbers)
 15. [Repository layout](#repository-layout)
-16. [License](#license)
+16. [Corrections on the record](#corrections-on-the-record)
+17. [License](#license)
 
 ---
 
@@ -40,7 +41,7 @@ Agent setups usually fail in one of three ways:
 
 - **Rules are advisory.** A line in `CLAUDE.md` saying "use the graph before reading files" is ignored the first time a session is under pressure. This setup turns the most important rules into hooks that block the wrong tool call.
 - **Costs are invisible.** Always-on instructions, whole-file reads and shell output all enter the context window, and each one is paid again on every later turn. This setup measures each of them.
-- **Claims go unchecked.** Setups are rarely tested against their own assumptions. This one keeps a corrections table, a pinned measurement snapshot, and 18 regression tests.
+- **Claims go unchecked.** Setups are rarely tested against their own assumptions. This one keeps a corrections table, a pinned measurement snapshot, and 44 regression tests.
 
 The design follows from those three points. The setup is opinionated in the places where an opinion can be checked, and it says so where it cannot.
 
@@ -53,86 +54,93 @@ flowchart TD
     subgraph S[Claude Code session]
         direction TB
         R[CLAUDE.md + core-rules.md + RTK.md<br/>always-on rules]
-        SS[SessionStart hooks<br/>graph reminder, handoff, memory recall]
+        SS[SessionStart hooks<br/>graph reminder, handoff, model nudge]
+        UP[UserPromptSubmit hook<br/>context-size nudge]
         M{Model routing<br/>Haiku main · Opus plan/review · Sonnet build}
         G1[Grep gate<br/>cbm-symbol-gate]
-        G2[Read gate<br/>cbm-read-gate]
+        G2[Read gate<br/>cbm-read-gate, incl. image block]
+        G3[Bash gate<br/>cbm-bash-gate]
         RT[Bash rewrite<br/>RTK output compression]
         R --> M
         SS --> M
+        UP --> M
         M --> G1
         M --> G2
+        M --> G3
         M --> RT
     end
 
     G1 --> CBM[(codebase-memory-mcp<br/>code graph)]
     G2 --> CBM
+    G3 --> CBM
     S --> GB[(GBrain<br/>durable memory)]
     S -. delegated work .-> CX[Codex<br/>second implementer]
     QG{{codex-quota.py<br/>weekly quota under 80%}} --> CX
     S --> VAULT[(Obsidian mirror<br/>read-only)]
 ```
 
-The six layers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Each one can be removed without breaking the others.
+The layers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Each one can be removed without breaking the others.
 
 ## The measured numbers
 
-Pinned snapshot: [`docs/snapshot-2026-12-16.txt`](docs/snapshot-2026-12-16.txt), taken 2026-12-16 over a 30-day window on one developer's machine. Every chart in this README is generated from that file.
+Pinned snapshot: [`docs/snapshot-2026-12-16-v2.txt`](docs/snapshot-2026-12-16-v2.txt), taken 2026-12-16 over a 30-day window on one developer's machine with the v2 counting rules. Every chart in this README is generated from that file. The earlier v1 snapshot is kept as [`docs/snapshot-2026-12-16-v1-superseded.txt`](docs/snapshot-2026-12-16-v1-superseded.txt) and is not used for any figure here.
 
 | Measure | Value | Label |
 |---|---:|---|
 | Transcripts in window | 133 | Measured |
-| Tool calls, deduplicated by message id | 14,352 | Measured |
-| `Bash` calls | 10,240 | Measured |
-| `Read` calls | 1,084 | Measured |
-| Characters returned by `Read` | 1,789,135 | Measured |
-| Estimated tokens returned by `Read` | 447,283 (characters ÷ 4) | Measured, then estimate |
-| Codebase-memory symbol lookups | 9 | Measured |
-| Codebase-memory index maintenance | 89 | Measured |
-| GBrain calls | 362 | Measured |
+| Tool calls, one per tool-use block id | 24,189 | Measured |
+| `Bash` calls | 17,475 | Measured |
+| `Read` calls | 1,331 | Measured |
+| `Read` results that were images | 899 | Measured |
+| Characters returned by `Read` (text only) | 1,834,848 | Measured |
+| Tokens returned by `Read` (text, characters ÷ 4) | 458,712 | Measured, then estimate |
+| Codebase-memory symbol lookups | 8 | Measured |
+| Codebase-memory index maintenance | 95 | Measured |
+| GBrain calls | 374 | Measured |
 | Sessions with cost tracked | 109 | Measured |
-| Cost, last cumulative row per session | $1,340.43 | Measured |
-| Average cost per tracked session | $12.30 | Measured, derived (÷ 109) |
+| Cost, last cumulative row per session | $1,346.97 | Measured |
+| Average cost per tracked session | $12.36 | Measured, derived (÷ 109) |
 | Always-on instruction bytes, Claude / Codex | 13,042 / 10,604 (limit 15,360) | Measured |
-| Skills / agents / commands / hook scripts | 29 / 17 / 7 / 11 | Measured |
+| Skills / agents / commands / hook scripts | 29 / 17 / 7 / 13 | Measured |
 
-Two derived ratios from the table:
+Derived ratios from the table:
 
-- **Bash is 71% of all tool calls** (10,240 of 14,352).
-- **Graph lookups are rare next to reads.** There were 9 symbol lookups against 1,084 `Read` calls, about one lookup per 120 reads. This is the reason the gates exist.
+- **Bash is 72% of all tool calls** (17,475 of 24,189).
+- **Graph lookups are rare next to reads.** There were 8 symbol lookups against 1,331 `Read` calls, about one lookup per 166 reads. This is the reason the gates exist.
+- **Image reads are a cost the token count misses.** 899 `Read` results were images. The token figure above counts text only. At a model estimate of 1,500 tokens per image, the images would add about 1.35 million tokens over the window (model estimate).
 
 ## Where the tool calls went
 
 ![Where the tool calls went](assets/tool-calls.svg)
 
-The Bash share, split by the first word of each command:
+Bash commands, split by the first word of each segment (measured, v2 rules):
 
-```mermaid
-pie showData
-    title Bash calls by class, 30 days (measured, n = 10,240)
-    "Other Bash" : 9536
-    "Raw cat / head / tail" : 347
-    "Raw grep / rg" : 203
-    "Raw find / ls" : 73
-    "RTK-wrapped" : 81
-```
+| Class | Segments | Note |
+|---|---:|---|
+| RTK-wrapped (`rtk ...`) | 1,475 | Lower bound: RTK rewrites run through the hook and do not show in transcripts |
+| `grep` / `rg` | 6,687 | Raw search through Bash |
+| `cat` / `head` / `tail` / `less` / `more` | 3,846 | Raw reads through Bash |
+| `sed` / `awk` | 4,904 | Ranged reads and transforms; the chart counts these under "other" |
+| `find` / `ls` | 2,988 | Raw listing through Bash |
 
-Reading the chart:
+A Bash call is split on `&&`, `||` and `;`, and each segment is classified by its first word. One call can hold several segments, so these are segment counts and do not sum to the 17,475 Bash calls. A pipe is not searched further: a `grep` that filters another command's output is not counted as a code search. The chart's "other Bash" bar is a subtraction and is approximate for the same reason.
 
-- **623 of 10,240 Bash calls (6.1%) were raw search or read commands** (`grep`, `rg`, `cat`, `head`, `tail`, `find`, `ls`). The symbol gate does not see them, because it only covers the native `Grep` tool. A Bash-level check is the next step and is not implemented yet.
-- **Only 81 Bash calls went through the RTK wrapper.** Output compression covers a small part of shell traffic in this window. This is a finding, not a design goal that was met.
-- **Native `Grep` was never called** in the window. Search ran through Bash.
+Reading the table:
+
+- **Raw search and read through Bash is the largest Bash class.** `grep`, `rg`, `cat`, `head`, `tail`, `find` and `ls` make up 13,521 segments. The symbol gate does not see them, because it only covers the native `Grep` tool. The Bash gate was added to close this path; its effect is not in this snapshot yet.
+- **Only 1,475 segments were RTK-wrapped.** Output compression covers a small part of shell traffic in this window. This is a finding, not a design goal that was met.
+- **Native `Grep` was called once** in the window. Search ran through Bash.
 
 ## Read traffic and the graph ceiling
 
 ![Read tokens, measured and the graph ceiling](assets/read-tokens.svg)
 
-The measured Read output is **447,283 tokens** over 30 days. The graph can only reduce the part of that traffic it can redirect. That share is not measured, so the savings are a model estimate:
+The measured `Read` output is **458,712 text tokens** over 30 days (images excluded). The graph can only reduce the part of that traffic it can redirect. That share is not measured, so the savings are a model estimate:
 
 ```
 saved_tokens = f × T × r
 
-T = 447,283   measured Read tokens (30 days)
+T = 458,712   measured Read text tokens (30 days)
 r = 0.90      cited: the codebase-memory paper reports about ten times lower token cost
 f = unknown   share of Read tokens the gate can redirect to the graph
 ```
@@ -141,11 +149,11 @@ Sensitivity, from the same formula. Rows are `f`, columns are `r`. Replace eithe
 
 | f \ r | 0.50 | 0.75 | 0.90 |
 |---|---:|---:|---:|
-| 0.10 | 22,364 | 33,546 | 40,255 |
-| 0.25 | 55,910 | 83,866 | **100,639** |
-| 0.50 | 111,821 | 167,731 | **201,277** |
-| 0.75 | 167,731 | 251,597 | 301,916 |
-| 1.00 (ceiling) | 223,642 | 335,462 | **402,555** |
+| 0.10 | 22,936 | 34,403 | 41,284 |
+| 0.25 | 57,339 | 86,008 | **103,210** |
+| 0.50 | 114,678 | 172,017 | **206,420** |
+| 0.75 | 172,017 | 258,026 | 309,631 |
+| 1.00 (ceiling) | 229,356 | 344,034 | **412,841** |
 
 Bold cells are the three values shown in the chart. Every value is a model estimate. The gate-effect window is what will measure `f`.
 
@@ -165,20 +173,24 @@ Rules load on every session, so their size is paid on every turn. `scripts/conte
 
 ## Enforcement gates
 
-Rules that depend on the model's choice get ignored under pressure. Two PreToolUse hooks make the choice for it, but only in the cases where the graph clearly wins.
+Rules that depend on the model's choice get ignored under pressure. PreToolUse hooks make the choice for it, but only in the cases where the graph clearly wins. Two nudge hooks add context without blocking.
 
-| Hook | Matcher | Blocks | What the model is told |
+| Hook | Event | Blocks or adds | What the model is told |
 |---|---|---|---|
-| `cbm-symbol-gate` | `Grep` | A bare identifier of 3+ characters with no `path`, `glob` or `type` | Use `search_graph` with `name_pattern`, then `get_code_snippet` |
-| `cbm-read-gate` | `Read` | A whole-file read of a source file over 400 lines with no `offset`/`limit` | Use `search_graph` / `get_code_snippet`, or a ranged `Read` |
+| `cbm-symbol-gate` | PreToolUse, `Grep` | Blocks a bare identifier of 3+ characters with no `path`, `glob` or `type` | Use `search_graph` with `name_pattern`, then `get_code_snippet` |
+| `cbm-read-gate` | PreToolUse, `Read` | Blocks a whole-file read of a source file over 400 lines with no `offset`/`limit` | Use `search_graph` / `get_code_snippet`, or a ranged `Read` |
+| `cbm-read-gate` (image block) | PreToolUse, `Read` | Blocks `png`, `jpg`, `webp` and `gif` Reads unless `~/.claude/allow-image-reads` exists | Use `browser_snapshot` or `get_page_text`; an image costs tokens on every later turn |
+| `cbm-bash-gate` | PreToolUse, `Bash` | Blocks `cat`/`less`/`more` of a source file over 400 lines, and a bare-identifier `grep`/`rg` with no path or glob | Use `search_graph` and `get_code_snippet`, or `sed -n 'START,ENDp'` |
+| `context-budget-nudge prompt` | UserPromptSubmit | Adds a line when the session context passes 120K tokens (hard line at 200K) | Run `/checkpoint`, then `/clear` before unrelated work |
+| `context-budget-nudge start` | SessionStart | Adds a line when the session starts on Opus | Run `/model haiku` unless the session is planning |
 
-Both gates follow the same contract:
+All blocking gates follow the same contract:
 
 - exit `2` to block, `0` to pass;
 - exit `0` on any parse or runtime error, so a broken hook never stops work (fail-open);
 - never block documentation, configuration or non-source files.
 
-**What the gates have not yet shown.** They were added on 2026-12-15, which is the last day before the measurement window. Their effect on `Read` volume is therefore not in the snapshot. They were verified by feeding them events from the test suite, not by a live session. A blocked call also costs a retry, and the retry rate is not logged.
+**What the gates have not yet shown.** The symbol and read gates were added on 2026-12-15. The Bash gate, the image block and the nudges were added on 2026-12-16. None of their effect on tool volume is in the snapshot. They were verified by feeding them events in the test suite, not by a live session. A blocked call also costs a retry, and the retry rate is not logged.
 
 ## Model routing
 
@@ -192,7 +204,7 @@ Both gates follow the same contract:
 | Exhaustive claims (dead code, full impact) | codebase-memory-auditor | Sonnet |
 | Verify each finished module before commit | code-reviewer (fallback: Codex review) | Opus |
 
-Rules: one review per finished module, after tests pass. A task escalates one tier after two failed attempts. The main session runs on Haiku by default, with `opusplan` as the switch for planning-heavy work. The full contract is in [docs/ROUTING.md](docs/ROUTING.md).
+Rules: one review per finished module, after tests pass. A task escalates one tier after two failed attempts. The main session is set to Haiku, with `opusplan` as the switch for planning-heavy work. The configured default is not what the sessions ran on: Opus sessions made up most recent entries in the logs, so the routing policy is an open decision, and the start-of-session nudge exists to make the choice visible. The full contract is in [docs/ROUTING.md](docs/ROUTING.md).
 
 ## Two agents, one rulebook
 
@@ -213,8 +225,10 @@ Rules: one review per finished module, after tests pass. A task escalates one ti
 | Area | Vanilla Claude Code | This setup | Verifiable in |
 |---|---|---|---|
 | Always-on rules | None beyond the built-in prompt | Rules size-gated at 15 KB | `scripts/context-budget.sh` |
-| Code discovery | File search and reads | Graph first, enforced by two hooks | `hooks/` |
+| Code discovery | File search and reads | Graph first, enforced by three hooks | `hooks/` |
 | Whole-file reads of large sources | Allowed | Blocked above 400 lines without a range | `hooks/cbm-read-gate` |
+| Raw shell reads of large sources | Allowed | Blocked above 400 lines; bare-identifier search redirected | `hooks/cbm-bash-gate` |
+| Image Reads | Allowed | Blocked unless opted in | `hooks/cbm-read-gate` |
 | Shell output | Raw | RTK-condensed (wrapped commands only) | `docs/ARCHITECTURE.md` |
 | Second implementer | None | Codex, gated by quota | `scripts/codex-quota.py` |
 | Review gate | Optional | One Opus review per module | `docs/ROUTING.md` |
@@ -226,12 +240,13 @@ The public setups in this space are the everything-claude-code harness, the awes
 
 No benchmark of this setup against vanilla Claude Code on the same tasks has been run. Until one is run, no speed, quality or cost difference is claimed. The unmeasured items are:
 
-- **Gate effect**: the share of Reads the graph redirects (`f`), and whether `Read` volume falls after the gates.
+- **Gate effect**: the share of Reads the graph redirects (`f`), and whether tool volume falls after the gates.
 - **Output compression**: the token effect of RTK on shell output. The 60 to 90 percent reduction is cited from RTK's README and was not measured here.
+- **Image cost**: the 1,500-token figure per image is a model estimate, not a measured value.
 - **Quality**: revision rates, test pass rates and time to done. The `agent-eval` skill is the planned tool for this, and no task set has been defined yet.
 - **Skill listing cost**: the tokens used by always-on skill names and descriptions.
 
-The window moves as new transcripts arrive, so a fresh `measure.py` run will not match the snapshot exactly. The snapshot is the record, and it is what the charts are built from.
+The window moves as new transcripts arrive, so a fresh `measure.py` run will not match the snapshot exactly. On 2026-12-16, a re-run of the v2 rules gave 24,196 tool calls against 24,189 in the snapshot. The snapshot is the record, and it is what the charts are built from.
 
 ## Install
 
@@ -248,7 +263,7 @@ Hooks fail open: a bug in a hook never blocks work. Read [CONTRIBUTING.md](CONTR
 python3 -I scripts/measure.py --days 30
 
 # Charts from a pinned snapshot file (stdlib only, no network)
-python3 -I scripts/make_charts.py docs/snapshot-2026-12-16.txt
+python3 -I scripts/make_charts.py docs/snapshot-2026-12-16-v2.txt
 
 # Regression tests for the hooks, the measure classifier and the chart builder
 python3 -m unittest discover -s tests -v
@@ -270,18 +285,21 @@ agentic-dev-stack/
 │   ├── read-tokens.svg
 │   └── budget.svg
 ├── docs/
-│   ├── ARCHITECTURE.md          layers, gates, memory, delegation, file map
-│   ├── ROUTING.md               model-to-job table, escalation, the Haiku tradeoff
-│   ├── MEASUREMENTS.md          method, measured values, corrections, gaps
-│   ├── COMPARISON.md            feature comparison, overhead, labelled estimates
-│   ├── RESEARCH.md              cited sources with trust levels and open items
-│   └── snapshot-2026-12-16.txt  pinned measurement snapshot behind every chart
+│   ├── ARCHITECTURE.md                 layers, gates, memory, delegation, file map
+│   ├── ROUTING.md                      model-to-job table, escalation, the Haiku tradeoff
+│   ├── MEASUREMENTS.md                 method, measured values, corrections, gaps
+│   ├── COMPARISON.md                   feature comparison, overhead, labelled estimates
+│   ├── RESEARCH.md                     cited sources with trust levels and open items
+│   ├── snapshot-2026-12-16-v2.txt      pinned measurement snapshot behind every chart
+│   └── snapshot-2026-12-16-v1-superseded.txt   earlier snapshot, undercounted (kept for the record)
 ├── hooks/
-│   ├── cbm-symbol-gate          PreToolUse: bare-identifier Grep to the graph
-│   ├── cbm-read-gate            PreToolUse: whole-file Read of large sources
+│   ├── cbm-symbol-gate          PreToolUse Grep: bare-identifier search to the graph
+│   ├── cbm-read-gate            PreToolUse Read: whole-file reads of large sources, image Reads
+│   ├── cbm-bash-gate            PreToolUse Bash: cat of large sources, bare-identifier grep
+│   ├── context-budget-nudge     UserPromptSubmit and SessionStart: context size and model nudges
 │   └── cbm-session-reminder     SessionStart: graph binary adapter
 ├── scripts/
-│   ├── measure.py               reproduces every measured value
+│   ├── measure.py               reproduces every measured value (v2 counting rules)
 │   ├── make_charts.py           builds the SVG charts from a snapshot
 │   ├── codex-quota.py           Codex dispatch gate (weekly quota)
 │   ├── context-budget.sh        always-on instruction size gate
@@ -289,23 +307,28 @@ agentic-dev-stack/
 ├── examples/
 │   └── settings.hooks.example.json
 └── tests/
-    ├── test_hooks.py            15 tests: gates and measure classifier
-    └── test_charts.py           3 tests: snapshot parsing, savings formula, SVG validity
+    ├── test_hooks.py            40 tests: gates, nudges and the measure classifier
+    └── test_charts.py           4 tests: snapshot parsing, savings formula, raw Bash segments, SVG validity
 ```
 
 ## Corrections on the record
 
 Earlier figures that were wrong are listed in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md#corrections-to-earlier-figures). The main ones:
 
-- An early count of "18 graph calls vs 1,882 Reads" included maintenance calls and repeated message records. The deduplicated count is 9 lookups against 1,084 reads in the snapshot.
-- Summing the cumulative cost rows gave $14,562. Taking the last row per session gives $1,340.43.
-- The main model was recorded as `opusplan`. It is Haiku, with `opusplan` as the planning switch.
+- **The v1 counter undercounted Bash by about 41%.** It kept one tool call per message id, which dropped the tool calls in streamed messages. On the same logs, on the same day, the v1 rules count 10,293 Bash calls and 14,513 tool calls, and the v2 rules count 17,478 and 24,196. The rule change accounts for the whole gap. The v1 snapshot is kept, marked superseded, and no figure here comes from it.
+- **The "623 raw search calls, 6.1% of Bash" figure is withdrawn.** It came from the v1 counter. Under v2 the raw search and read segments are 13,521.
+- **Read counts rose with the same fix.** On the same logs, `Read` calls went from 1,101 (v1 rules) to 1,333 (v2 rules).
+- **Images were not in the token estimate.** The 899 image results were counted separately from the text estimate, and the estimate now says so.
+- **An early count of "18 graph calls vs 1,882 Reads" included maintenance calls and repeated message records.** The deduplicated count is 8 lookups against 1,331 reads.
+- **Summing the cumulative cost rows gave $14,562.** Taking the last row per session gives $1,346.97.
+- **The main model was recorded as `opusplan`.** It is Haiku, with `opusplan` as the planning switch.
 
 ## Limitations
 
 - Built for one developer's workflow. The routing table assumes access to Claude Opus, Sonnet and Haiku and to Codex; adjust it for your subscription.
 - Gates block tool calls and can cost a retry. Measure the retry rate before relying on them.
-- Token figures use a 4-characters-per-token approximation, not a tokenizer.
+- Token figures use a 4-characters-per-token approximation, not a tokenizer. Image tokens use a model estimate of 1,500 per image.
+- The Bash gate resolves the file of `cd X && cat file` against the session directory, not `X`. It fails open, so this limit lets a dump through rather than blocking work.
 - No independent benchmark of the whole setup against vanilla Claude Code has been run.
 
 ## License
