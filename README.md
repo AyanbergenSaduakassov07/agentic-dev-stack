@@ -1,6 +1,14 @@
 # agentic-dev-stack
 
-A complete, working setup for AI-assisted software development with **Claude Code** and **OpenAI Codex**: model routing, a shared rules file, a code knowledge graph, token-discipline hooks, a persistent memory layer and a quota gate. The hook and script files are copies of the files used in daily work, with personal paths removed. The rules files (`CLAUDE.md`, `core-rules.md`) are described rather than included, because they contain personal and project context.
+**A complete AI-engineering stack, built and measured on real work.** Claude Code and OpenAI Codex, orchestrated as one team: model routing across three tiers, a single rules file that feeds both agents, a code knowledge graph that enforces its own lookup order, token gates that block wasteful reads, output compression, durable memory, and a quota gate that decides when Codex takes the work.
+
+Most setups are a folder of prompts. This one is an operating system for agents: it measures itself, tests its own enforcement hooks, and publishes the numbers, including the ones that were wrong at first.
+
+- **Enforced, not suggested.** Two PreToolUse gates steer symbol lookups to the graph and stop whole-file reads of large sources. Rules that depend on good intentions fail under pressure; these don't.
+- **Measured, with the corrections kept.** `scripts/measure.py` reproduces every figure from local logs. [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) keeps the earlier mistakes on the record.
+- **Two agents, one rulebook.** A single source file generates the Claude and Codex instructions, and a size gate keeps both under budget.
+- **Tested.** 15 regression tests cover the gates and the measurement classifier. Hooks fail open, so a bug never stops work.
+- **Honest about its limits.** Every number is labelled measured, cited, or model estimate. See [docs/COMPARISON.md](docs/COMPARISON.md). The hook and script files are copies of the files used in daily work, with personal paths removed. The rules files (`CLAUDE.md`, `core-rules.md`) are described rather than included, because they contain personal and project context.
 
 > Read this first: the numbers below are labelled by how they were obtained. **Measured** numbers come from the included `scripts/measure.py`, which reads your own local logs. **Cited** numbers link to third-party sources. **Model estimates** are arithmetic on stated assumptions, not observations.
 
