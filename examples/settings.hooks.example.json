@@ -1,0 +1,27 @@
+{
+  "_comment": "Merge the hooks block into ~/.claude/settings.json. Paths use $HOME so the file is portable. Other hooks (session reminders, lint, cost tracker) are described in docs/ARCHITECTURE.md.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/cbm-symbol-gate\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/cbm-read-gate\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Claude Code PreToolUse hook: stop whole-file Reads of large source files.
+
+Blocks (exit 2, message to the model) a Read of a source file over MAX_LINES that has no
+offset/limit, because a whole-file read of a large module costs far more than a graph lookup.
+Passes everything else. Fail-open: any error exits 0 so a hook bug never stalls work.
+"""
+import json
+import os
+import sys
+
+MAX_LINES = 400
+SOURCE_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".rb", ".cs"}
+BLOCK_MESSAGE = (
+    "Large file ({lines} lines). Do not read it whole. Find the symbol with codebase-memory "
+    "search_graph, then get_code_snippet for just that function or class. If you need a region, "
+    "Read with offset and limit."
+)
+
+
+def line_count(path):
+    with open(path, "rb") as handle:
+        return sum(1 for _ in handle)
+
+
+def decide(event):
+    """Return (exit_code, message) for one hook event."""
+    if event.get("tool_name") != "Read":
+        return 0, ""
+    tool_input = event.get("tool_input") or {}
+    path = str(tool_input.get("file_path", ""))
+    if tool_input.get("offset") or tool_input.get("limit"):
+        return 0, ""
+    if os.path.splitext(path)[1].lower() not in SOURCE_EXTS or not os.path.isfile(path):
+        return 0, ""
+    lines = line_count(path)
+    if lines > MAX_LINES:
+        return 2, BLOCK_MESSAGE.format(lines=lines)
+    return 0, ""
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+        code, message = decide(event)
+    except Exception:  # fail-open by design
+        return 0
+    if message:
+        print(message, file=sys.stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
