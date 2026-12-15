@@ -6,7 +6,7 @@ Every number in this document comes from `scripts/measure.py`, run on one develo
 python3 -I scripts/measure.py --days 30
 ```
 
-The script reads only aggregate counts from `~/.claude`. It does not print prompts, file paths, commands or file contents.
+The script reads only aggregate counts from `~/.claude`. Charts are rebuilt from a pinned snapshot with `scripts/make_charts.py`, so a README image never changes unless its snapshot file does. It does not print prompts, file paths, commands or file contents.
 
 ## Method
 
@@ -21,27 +21,28 @@ The script reads only aggregate counts from `~/.claude`. It does not print promp
 
 ## Results
 
-Run on 2026-12-15. Window: 30 days.
+Pinned snapshot: [`docs/snapshot-2026-12-16.txt`](snapshot-2026-12-16.txt), taken 2026-12-16. Window: 30 days. The charts in `assets/` are built from this file by `scripts/make_charts.py`. The live window moves as new transcripts arrive, so a fresh `measure.py` run will differ; the snapshot is the record.
 
 | Measure | Value |
 |---|---|
 | Transcripts in window | 133 |
-| Tool calls, deduplicated | 14,252 |
-| `Read` calls | 1,081 |
-| Characters returned by `Read` | 1,786,289 |
-| Estimated tokens returned by `Read` | 446,572 (characters ÷ 4) |
+| Tool calls, deduplicated | 14,352 |
+| `Read` calls | 1,084 |
+| Characters returned by `Read` | 1,789,135 |
+| Estimated tokens returned by `Read` | 447,283 (characters ÷ 4) |
 | `Grep` (native tool) calls | 0 |
-| `Bash` calls | 10,201 |
+| `Bash` calls | 10,240 |
 | `Bash` via `rtk` wrapper | 81 |
 | `Bash` raw `grep`/`rg` | 203 |
 | `Bash` raw `cat`/`head`/`tail` | 347 |
 | `Bash` raw `find`/`ls` | 73 |
 | Codebase-memory symbol lookups (`search_graph`, `get_code_snippet`, `trace_path`) | 9 |
 | Codebase-memory index maintenance | 89 |
-| GBrain calls | 351 |
+| GBrain calls | 362 |
 | Sessions with cost tracked | 109 |
-| Cost, last cumulative row per session | $1,336.22 |
-| Average cost per tracked session | $12.26 (derived: $1,336.22 ÷ 109) |
+| Cost, last cumulative row per session | $1,340.43 |
+| Average cost per tracked session | $12.30 (derived: $1,340.43 ÷ 109) |
+| Always-on instruction bytes, Claude / Codex | 13,042 / 10,604 (limit 15,360) |
 | Skills installed | 29 |
 | Agents defined | 17 |
 | Commands defined | 7 |
@@ -50,14 +51,14 @@ Run on 2026-12-15. Window: 30 days.
 Derived figures:
 
 - Raw search or read through Bash (`grep`/`rg`/`cat`/`head`/`tail`/`find`/`ls`): 623 calls, 6.1% of Bash calls.
-- Symbol lookups through the graph versus `Read`: 9 to 1,081. About 1 graph lookup per 120 Reads.
+- Symbol lookups through the graph versus `Read`: 9 to 1,084. About 1 graph lookup per 120 Reads.
 
 ## What these numbers say
 
 1. **The graph was under-used before the gates.** Symbol lookups were rare. Most symbol discovery went to `Read` and `Bash` grep.
 2. **Native `Grep` was never used.** Search ran through Bash. The symbol gate therefore covers a small part of search traffic. A Bash-level check is the next step, and is not yet implemented.
 3. **Reads are the largest context cost.** The Read output estimate is about 447K tokens over 30 days. The read gate targets whole-file reads of large source files.
-4. **Cost is dominated by long sessions.** Average cost is $12.26 per session. The cost of a session scales with its context size times its turns.
+4. **Cost is dominated by long sessions.** Average cost is $12.30 per session. The cost of a session scales with its context size times its turns.
 
 ## Corrections to earlier figures
 

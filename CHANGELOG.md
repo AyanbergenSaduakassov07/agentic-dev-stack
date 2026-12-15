@@ -2,6 +2,22 @@
 
 All notable changes to this repository. Dates are the date of the change. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Semantic Versioning](https://semver.org/) for its hooks and scripts. Documentation-only changes do not bump the version.
 
+## [Unreleased]
+
+### Added
+
+- `scripts/make_charts.py`: builds four SVG charts (hero, tool calls, Read tokens, instruction budget) from a snapshot file. Stdlib only. Missing keys raise an error instead of being filled in.
+- `docs/snapshot-2026-12-16.txt`: pinned measurement snapshot. Every chart and every figure in the README comes from this file.
+- `tests/test_charts.py`: 3 tests for snapshot parsing, the savings formula and SVG validity. The suite now has 18 tests.
+- Sensitivity table in `docs/COMPARISON.md`: savings for `f` (redirect share) by `r` (graph reduction), all labelled as model estimates.
+- Every figure in the docs carries a label: measured, cited or model estimate.
+
+### Changed
+
+- README rewritten around the snapshot numbers, with embedded charts, a Bash breakdown and a Read ceiling. Earlier snapshot values (1,081 Reads, 446,572 tokens, $1,336.22) are replaced by the 2026-12-16 values.
+- `docs/MEASUREMENTS.md` gained a pinned-snapshot note and a budget row.
+- Git history was rewritten to remove author contact details from earlier commits.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

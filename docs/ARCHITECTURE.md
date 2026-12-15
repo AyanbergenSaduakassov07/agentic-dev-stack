@@ -70,7 +70,7 @@ Both gates:
 
 Known limits, stated plainly:
 
-- The gates see only the `Grep` and `Read` tools. Search done through `Bash` (`grep`, `rg`, `cat`, `head`, `find`) passes through. In the measurement window, Bash ran 10,201 calls, and 623 of them were raw search or read commands.
+- The gates see only the `Grep` and `Read` tools. Search done through `Bash` (`grep`, `rg`, `cat`, `head`, `find`) passes through. In the measurement window, Bash ran 10,240 calls, and 623 of them were raw search or read commands.
 - The gates were verified by feeding them events from the test suite, not by a live session. Run `tests/test_hooks.py` after any edit.
 
 ## 5. Output compression (Bash)

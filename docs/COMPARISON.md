@@ -24,7 +24,7 @@ No benchmark of this setup against vanilla Claude Code on the same tasks has bee
 | Second implementer | None | Codex, gated by weekly quota | `scripts/codex-quota.py` |
 | Review gate | Optional | One Opus review per finished module, different agent from the implementer | [ROUTING.md](ROUTING.md#rules) |
 | Cost tracking | Session cost display | Per-session cost log and a report | [MEASUREMENTS.md](MEASUREMENTS.md#method) |
-| Tests for the setup's own hooks | Not applicable | 15 regression tests | `tests/test_hooks.py` |
+| Tests for the setup's own hooks and charts | Not applicable | 18 regression tests | `tests/` |
 
 Items in the setup column can each be removed. The layers are independent by design (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
@@ -38,29 +38,33 @@ This is the part that makes the setup more expensive, and it should be read firs
 
 ## 3. Read traffic: the largest measured lever
 
-- **Measured:** 1,081 `Read` calls returned 1,786,289 characters in 30 days, about 446,572 tokens at 4 characters per token.
+- **Measured:** 1,084 `Read` calls returned 1,789,135 characters in 30 days, about 447,283 tokens at 4 characters per token (snapshot `docs/snapshot-2026-12-16.txt`).
 - **Cited:** The codebase-memory paper reports roughly ten times lower token cost than file exploration across 31 languages. Its authors ran the evaluation, and the work is an arXiv preprint: [arXiv:2603.27277](https://arxiv.org/html/2603.27277). A third-party review gives 83% answer quality for the graph approach against 92% for file exploration: [review](https://dev.to/andrew-ooo/codebase-memory-mcp-review-99-fewer-tokens-for-ai-agents-4789). The 99.2% figure in the project README uses a grep baseline chosen by the project: [pkg.go.dev](https://pkg.go.dev/github.com/DeusData/codebase-memory-mcp@v0.1.4).
 - **Model estimate:** Savings from the graph on Read traffic, per 30 days:
 
   ```
   saved_tokens = f × T × r
-  T = 446,572   (measured Read tokens, 30 days)
+  T = 447,283   (measured Read tokens, 30 days)
   r = 0.90      (cited: ten times lower cost)
   f = share of Read tokens that the gate can redirect to the graph (not measured)
   ```
 
-  | f | Estimated tokens saved per 30 days |
-  |---|---|
-  | 0.25 | 100,479 |
-  | 0.50 | 200,957 |
-  | 1.00 | 401,915 (ceiling: every Read redirected) |
+  Sensitivity, computed from the same formula. Rows are `f`, columns are `r`. Replace either with your own values:
+
+  | f \ r | 0.50 | 0.75 | 0.90 |
+  |---|---|---|---|
+  | 0.10 | 22,364 | 33,546 | 40,255 |
+  | 0.25 | 55,910 | 83,866 | 100,639 |
+  | 0.50 | 111,821 | 167,731 | 201,277 |
+  | 0.75 | 167,731 | 251,597 | 301,916 |
+  | 1.00 (ceiling) | 223,642 | 335,462 | 402,555 |
 
   `f` is the unknown. It depends on how many Reads hit files over 400 lines. The next measurement window can estimate it by counting `Read` tool results on files above that length.
 
 ## 4. Shell output: cited, not measured here
 
 - **Cited:** RTK reports 60% to 90% reduction in shell output: [github.com/rtk-ai/rtk](https://github.com/rtk-ai/rtk). Its README says those percentages describe shell output, not the bill. Independent reports seen in search were anecdotal. The only benchmark cited here is the project's own README.
-- **Measured:** Bash made 10,201 calls. Of those, 81 went through the RTK wrapper, and 623 were raw search or read commands.
+- **Measured:** Bash made 10,240 calls. Of those, 81 went through the RTK wrapper, and 623 were raw search or read commands.
 - **Not estimated:** Without the output volume of Bash calls, a token figure would be invented. It is left out on purpose.
 
 ## 5. Best-case potential
@@ -69,20 +73,20 @@ The levers in this setup, with the reduction each one is cited for and the basel
 
 | Lever | Acts on | Cited reduction | Measured base (30 days) |
 |---|---|---|---|
-| Graph lookup instead of Read | Whole-file reads | About 90% on the redirected part | 446,572 tokens |
+| Graph lookup instead of Read | Whole-file reads | About 90% on the redirected part | 447,283 tokens |
 | RTK output compression | Bash output | 60% to 90% | Not measured |
 | Tool search deferral | MCP tool schemas at start | Described in community write-ups (see [RESEARCH.md](RESEARCH.md)); not quantified here | Not measured |
-| Model routing | Cost per token by model | Not estimated: tier prices are not in this repo | $1,336.22 total cost |
+| Model routing | Cost per token by model | Not estimated: tier prices are not in this repo | $1,340.43 total cost |
 
 Rules for combining them:
 
 - **Do not multiply the reductions.** The levers act on overlapping traffic. A Read that the graph already answers cannot also be compressed by RTK.
-- **The upper bound is the largest single lever**, not the sum. Here that is the Read ceiling: 401,915 tokens per 30 days, at f = 1.
+- **The upper bound is the largest single lever**, not the sum. Here that is the Read ceiling: 402,555 tokens per 30 days, at f = 1.
 - **The best case for the whole setup** is therefore: every redirectable Read goes to the graph, every shell output is compressed at the top of the cited range, and the always-on overhead stays at its measured size. This is a bound, not a forecast. The real number depends on `f` and on the unmeasured output volume.
 
 ## 6. Cost
 
-- **Measured:** $1,336.22 across 109 sessions, last cumulative row per session. That is $12.26 per session on average.
+- **Measured:** $1,340.43 across 109 sessions, last cumulative row per session. That is $12.30 per session on average.
 - **Not measured:** The cost of the same sessions on vanilla Claude Code. A cost comparison needs both runs on the same tasks.
 
 ## 7. Position against popular setups
@@ -102,6 +106,6 @@ What this setup does that these setups do not, as far as the public descriptions
 | Question | Answer | Label |
 |---|---|---|
 | Does the setup cost more per session at start? | Yes, about 3,260 tokens of always-on instructions | Measured, then model estimate |
-| How much Read traffic could the graph redirect? | Ceiling of 401,915 tokens per 30 days | Model estimate |
+| How much Read traffic could the graph redirect? | Ceiling of 402,555 tokens per 30 days | Model estimate |
 | Is the output compression effect known here? | No | Not measured |
 | Is it faster or better than vanilla Claude Code? | Not tested | Not measured |
