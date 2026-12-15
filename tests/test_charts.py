@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CHARTS = os.path.join(ROOT, "scripts", "make_charts.py")
-SNAPSHOT = os.path.join(ROOT, "docs", "snapshot-2026-12-16.txt")
+SNAPSHOT = os.path.join(ROOT, "docs", "snapshot-2026-12-16-v2.txt")
 
 
 def load_charts():
@@ -36,10 +36,15 @@ class ChartsTest(unittest.TestCase):
     def test_savings_match_the_documented_formula(self):
         # docs/COMPARISON.md: saved = f x T x r, with r = 0.90 and T = Read tokens.
         derived = self.charts.derive(self.values)
-        self.assertEqual(derived["read_tokens"], 447283)
-        self.assertEqual(derived["saved_25"], 100639)
-        self.assertEqual(derived["saved_50"], 201277)
-        self.assertEqual(derived["saved_100"], 402555)
+        self.assertEqual(derived["read_tokens"], 458712)
+        self.assertEqual(derived["saved_25"], 103210)
+        self.assertEqual(derived["saved_50"], 206420)
+        self.assertEqual(derived["saved_100"], 412841)
+
+    def test_raw_bash_share_uses_v2_classifier(self):
+        # Measured with measure.py v2: grep/rg, cat/head/tail and find/ls segments, not sed/awk.
+        derived = self.charts.derive(self.values)
+        self.assertEqual(derived["raw_bash"], 13521)
 
     def test_every_svg_is_well_formed_xml(self):
         with tempfile.TemporaryDirectory() as out_dir:

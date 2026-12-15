@@ -5,7 +5,7 @@ plus the budget lines from scripts/context-budget.sh). Output: SVG files in
 assets/. Standard library only, so the charts rebuild on any machine.
 
 Usage:
-    python3 -I scripts/make_charts.py docs/snapshot-2026-12-16.txt [assets_dir]
+    python3 -I scripts/make_charts.py docs/snapshot-2026-12-16-v2.txt [assets_dir]
 
 Every number drawn here is either measured (copied from the snapshot) or a
 model estimate computed by the formulas in docs/COMPARISON.md. The chart labels

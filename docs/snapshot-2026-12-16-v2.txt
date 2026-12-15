@@ -1,0 +1,26 @@
+window_days: 30
+transcripts: 133
+tool_calls_total: 24189
+Read: 1331
+Read_output_chars: 1834848
+Read_output_tokens_est: 458712
+Read_image_results: 899
+Grep_native: 1
+Bash: 17475
+  Bash_rtk_wrapped: 1475
+  Bash_raw_grep_or_rg: 6687
+  Bash_raw_cat_head_tail: 3846
+  Bash_raw_sed_awk: 4904
+  Bash_raw_find_or_ls: 2988
+codebase_memory_lookups: 8
+codebase_memory_maintenance: 95
+gbrain_calls: 374
+cost_sessions: 109
+cost_usd_last_row_per_session: 1346.97
+config_skills: 29
+config_agents: 17
+config_commands: 7
+config_hook_scripts: 13
+budget_claude_bytes: 13042
+budget_codex_bytes: 10604
+budget_limit_bytes: 15360
