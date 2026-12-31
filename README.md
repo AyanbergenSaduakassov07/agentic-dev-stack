@@ -134,6 +134,8 @@ All gates follow one contract: exit `2` to block, `0` to pass. Any parse or runt
 
 **Installed locally and documented here, not shipped.** The local hook set is larger. It includes a destructive-command guard on Bash (blocks recursive `rm`, `find -delete`, `shred`, `/bin/rm`, `sh -c` strings, download-then-run, and any segment it cannot parse), an agent model gate (rejects a reviewer that is not on Opus and enforces the routing table), and a few more graph hooks. Those depend on local paths and credentials, so they stay out of the public repository.
 
+**Since this was written** the graph gates were turned off on the author's own machine: graph lookups stayed rare and the benefit was not shown. The hooks remain here, tested, for anyone who wants them.
+
 **What the gates have not yet shown.** The graph gates were added on 2026-12-15, just before the snapshot window. Their effect on `Read` volume is not in the snapshot, and the retry rate after a block is not logged. See [section 10](#10-the-measured-numbers).
 
 ## 7. Memory
