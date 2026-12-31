@@ -13,9 +13,9 @@ Each kind of job goes to the cheapest model that can do it well. The routing is 
 | Search, quick lookups, docs, git status and push | `codebase-memory-scout`, `docs-lookup`, `git-helper`, `doc-updater` | Haiku |
 | Exhaustive claims (dead code, full impact, refactor safety) | `codebase-memory-auditor` | Sonnet |
 | Verify each finished module before commit | `code-reviewer` (fallback: Codex review) | Opus |
-| Main interactive session | `settings.json` `model` | Haiku |
+| Main interactive session | `settings.json` `model` | `opusplan` |
 
-For a planning-heavy session, switch the main model to `opusplan` (Opus in plan mode, Sonnet while executing).
+`opusplan` runs Opus in plan mode and Sonnet while executing.
 
 ## Rules
 
@@ -33,7 +33,7 @@ For a planning-heavy session, switch the main model to `opusplan` (Opus in plan 
 
 ## Tradeoff to decide
 
-The main session runs on Haiku, while implementation is routed to Sonnet. A Haiku session that writes code directly will be weaker than a Sonnet session. This setup accepts that for cost, and routes real implementation through Sonnet or Codex instead. Measure the revision rate of Haiku-authored changes before choosing a different default.
+The main session runs on `opusplan`, so code written directly in it comes from Sonnet, the same tier as delegated implementation. It costs more per turn than a Haiku main session, which this setup used earlier. The difference has not been measured.
 
 ## Model IDs
 

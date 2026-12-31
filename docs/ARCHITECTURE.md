@@ -10,7 +10,7 @@ This setup has six layers. Each one does one job, and each can be removed withou
 │ CLAUDE.md ──imports──► core-rules.md, RTK.md        (always-on rules)     │
 │ SessionStart hooks ──► graph reminder, handoff pointer, memory recall     │
 │                                                                            │
-│ model routing (haiku main; opus for plan/review; sonnet for build)         │
+│ model routing (opusplan main; opus plan/review; sonnet build)           │
 │        │                                                                   │
 │        ▼ tool call                                                         │
 │ PreToolUse gates:  Grep → cbm-symbol-gate   Read → cbm-read-gate          │
@@ -22,7 +22,7 @@ This setup has six layers. Each one does one job, and each can be removed withou
 └────────────────────────────────────────────────────────────────────────────┘
      │
      ▼ delegated work
- Codex (second implementer)  ◄── codex-quota.py gate (weekly quota < 80%)
+ Codex (second implementer)  ◄── codex-quota.py gate (weekly and 5 h < 80%)
 ```
 
 ## 1. Rules layer
@@ -84,7 +84,7 @@ The RTK PreToolUse hook rewrites Bash commands to a condensed form. It covers on
 
 ## 7. Delegation and quota
 
-- Bounded implementation tasks can go to Codex. Before dispatch, `codex-quota.py` reads the weekly and five-hour usage windows from the local Codex session log. Exit code `1` at or above 80% weekly usage means: implement with Sonnet instead.
+- Bounded implementation tasks can go to Codex. Before dispatch, `codex-quota.py` reads the weekly and five-hour usage windows from the local Codex session log. Exit code `1` (either window at or above 80%) or `2` (no complete record) means: implement with Sonnet instead.
 - Review always comes from a different agent from the implementer.
 - Two failed attempts on one task escalate one tier. There are no retry loops.
 

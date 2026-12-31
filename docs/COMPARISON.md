@@ -21,10 +21,10 @@ No benchmark of this setup against vanilla Claude Code on the same tasks has bee
 | Whole-file reads of large sources | Allowed | Blocked above 400 lines without a range | `hooks/cbm-read-gate` |
 | Shell output | Raw | Condensed by RTK before the model reads it | [ARCHITECTURE.md](ARCHITECTURE.md#5-output-compression-bash) |
 | Cross-session memory | Auto memory only | Durable knowledge store plus a read-only vault mirror | [ARCHITECTURE.md](ARCHITECTURE.md#6-memory) |
-| Second implementer | None | Codex, gated by weekly quota | `scripts/codex-quota.py` |
+| Second implementer | None | Codex, gated by weekly and five-hour quota | `scripts/codex-quota.py` |
 | Review gate | Optional | One Opus review per finished module, different agent from the implementer | [ROUTING.md](ROUTING.md#rules) |
 | Cost tracking | Session cost display | Per-session cost log and a report | [MEASUREMENTS.md](MEASUREMENTS.md#method) |
-| Tests for the setup's own hooks and charts | Not applicable | 18 regression tests | `tests/` |
+| Tests for the setup's own hooks and charts | Not applicable | 31 regression tests | `tests/` |
 
 Items in the setup column can each be removed. The layers are independent by design (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
@@ -80,9 +80,9 @@ The levers in this setup, with the reduction each one is cited for and the basel
 
 Rules for combining them:
 
-- **Do not multiply the reductions.** The levers act on overlapping traffic. A Read that the graph already answers cannot also be compressed by RTK.
-- **The upper bound is the largest single lever**, not the sum. Here that is the Read ceiling: 402,555 tokens per 30 days, at f = 1.
-- **The best case for the whole setup** is therefore: every redirectable Read goes to the graph, every shell output is compressed at the top of the cited range, and the always-on overhead stays at its measured size. This is a bound, not a forecast. The real number depends on `f` and on the unmeasured output volume.
+- **Do not add reductions that act on the same traffic.** A Read that the graph already answers cannot also be compressed by RTK.
+- **Reductions on separate traffic do add.** Graph lookups act on `Read` output and RTK acts on `Bash` output, so both can save at once.
+- **No total for the whole setup is given.** The Read ceiling (402,555 tokens per 30 days, at f = 1) bounds the graph lever alone. The other levers have no measured base, so a combined bound cannot be computed.
 
 ## 6. Cost
 

@@ -7,6 +7,7 @@ Run:  python3 -I scripts/measure.py [--days 30]
 
 import argparse
 import collections
+import datetime
 import glob
 import json
 import os
@@ -31,41 +32,54 @@ GRAPH_MAINTENANCE = {
 }
 
 
-def tool_usage(days):
-    """Count tool_use blocks in transcripts modified within `days`, deduplicated by message id."""
-    cutoff = time.time() - days * 86400
-    counts = collections.Counter()
-    bash_kinds = collections.Counter()
-    seen = set()
-    transcripts = 0
+def epoch(record):
+    """Seconds since the epoch for a log record, or 0.0 when it has no usable timestamp."""
+    try:
+        stamp = str(record.get("timestamp")).replace("Z", "+00:00")
+        return datetime.datetime.fromisoformat(stamp).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def transcript_records(cutoff):
+    """Yield (path, record) for tool records stamped at or after `cutoff`."""
     for path in glob.glob(os.path.join(CLAUDE_DIR, "projects", "*", "*.jsonl")):
+        # A file untouched since the cutoff cannot hold newer records.
         if os.path.getmtime(path) < cutoff:
             continue
-        transcripts += 1
         with open(path, encoding="utf-8", errors="ignore") as handle:
             for line in handle:
-                if '"tool_use"' not in line:
+                if '"tool_use"' not in line and '"tool_result"' not in line:
                     continue
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                message = record.get("message") or {}
-                message_id = message.get("id")
-                if message_id:
-                    if message_id in seen:
-                        continue
-                    seen.add(message_id)
-                for block in message.get("content") or []:
-                    if not isinstance(block, dict) or block.get("type") != "tool_use":
-                        continue
-                    name = block.get("name", "?")
-                    counts[name] += 1
-                    if name == "Bash":
-                        bash_kinds.update(
-                            classify_bash((block.get("input") or {}).get("command", ""))
-                        )
-    return transcripts, counts, bash_kinds
+                if epoch(record) >= cutoff:
+                    yield path, record
+
+
+def tool_usage(cutoff):
+    """Count tool_use blocks since `cutoff`, deduplicated by tool_use id."""
+    counts = collections.Counter()
+    bash_kinds = collections.Counter()
+    seen = set()
+    transcripts = set()
+    for path, record in transcript_records(cutoff):
+        transcripts.add(path)
+        for block in (record.get("message") or {}).get("content") or []:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            if block.get("id") in seen:
+                continue
+            seen.add(block.get("id"))
+            name = block.get("name", "?")
+            counts[name] += 1
+            if name == "Bash":
+                bash_kinds.update(
+                    classify_bash((block.get("input") or {}).get("command", ""))
+                )
+    return len(transcripts), counts, bash_kinds
 
 
 def classify_bash(command):
@@ -85,44 +99,33 @@ def classify_bash(command):
     return kinds
 
 
-def read_output_bytes(days):
+def read_output_bytes(cutoff):
     """Sum the characters returned by Read tool results (bytes approximate tokens at ~4 chars each)."""
-    cutoff = time.time() - days * 86400
     read_ids = set()
     total_chars = 0
     seen_results = set()
-    for path in glob.glob(os.path.join(CLAUDE_DIR, "projects", "*", "*.jsonl")):
-        if os.path.getmtime(path) < cutoff:
-            continue
-        with open(path, encoding="utf-8", errors="ignore") as handle:
-            for line in handle:
-                if '"tool_use"' not in line and '"tool_result"' not in line:
+    for _, record in transcript_records(cutoff):
+        for block in (record.get("message") or {}).get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") == "Read":
+                read_ids.add(block.get("id"))
+            elif (
+                block.get("type") == "tool_result"
+                and block.get("tool_use_id") in read_ids
+            ):
+                if block["tool_use_id"] in seen_results:
                     continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                for block in (record.get("message") or {}).get("content") or []:
-                    if not isinstance(block, dict):
-                        continue
-                    if block.get("type") == "tool_use" and block.get("name") == "Read":
-                        read_ids.add(block.get("id"))
-                    elif (
-                        block.get("type") == "tool_result"
-                        and block.get("tool_use_id") in read_ids
-                    ):
-                        if block["tool_use_id"] in seen_results:
-                            continue
-                        seen_results.add(block["tool_use_id"])
-                        content = block.get("content")
-                        if isinstance(content, list):
-                            total_chars += sum(
-                                len(part.get("text", ""))
-                                for part in content
-                                if isinstance(part, dict)
-                            )
-                        elif isinstance(content, str):
-                            total_chars += len(content)
+                seen_results.add(block["tool_use_id"])
+                content = block.get("content")
+                if isinstance(content, list):
+                    total_chars += sum(
+                        len(part.get("text", ""))
+                        for part in content
+                        if isinstance(part, dict)
+                    )
+                elif isinstance(content, str):
+                    total_chars += len(content)
     return total_chars
 
 
@@ -139,11 +142,11 @@ def graph_usage(counts):
     return lookups, maintenance
 
 
-def session_cost():
-    """Last cumulative row per session_id (the tracker writes running totals)."""
+def session_cost(cutoff):
+    """Spend since `cutoff`. Rows are running totals per session, so subtract the earlier total."""
     if not os.path.exists(COST_FILE):
         return 0, 0.0
-    last = {}
+    before, within = {}, {}
     with open(COST_FILE, encoding="utf-8") as handle:
         for line in handle:
             try:
@@ -152,9 +155,10 @@ def session_cost():
                 continue
             session = record.get("session_id")
             if session:
-                last[session] = record
-    total = sum(float(r.get("estimated_cost_usd") or 0) for r in last.values())
-    return len(last), round(total, 2)
+                target = within if epoch(record) >= cutoff else before
+                target[session] = float(record.get("estimated_cost_usd") or 0)
+    total = sum(cost - before.get(session, 0.0) for session, cost in within.items())
+    return len(within), round(total, 2)
 
 
 def config_inventory():
@@ -176,16 +180,17 @@ def main():
     parser.add_argument("--days", type=int, default=30)
     args = parser.parse_args()
 
-    transcripts, counts, bash_kinds = tool_usage(args.days)
+    cutoff = time.time() - args.days * 86400
+    transcripts, counts, bash_kinds = tool_usage(cutoff)
     lookups, maintenance = graph_usage(counts)
-    sessions, cost = session_cost()
+    sessions, cost = session_cost(cutoff)
     inventory = config_inventory()
 
     print(f"window_days: {args.days}")
     print(f"transcripts: {transcripts}")
     print(f"tool_calls_total: {sum(counts.values())}")
     print(f"Read: {counts.get('Read', 0)}")
-    read_chars = read_output_bytes(args.days)
+    read_chars = read_output_bytes(cutoff)
     print(f"Read_output_chars: {read_chars}")
     print(f"Read_output_tokens_est: {read_chars // 4}")
     print(f"Grep_native: {counts.get('Grep', 0)}")

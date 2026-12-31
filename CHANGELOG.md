@@ -4,7 +4,17 @@ All notable changes to this repository. Dates are the date of the change. Format
 
 ## [Unreleased]
 
+### Fixed
+
+- `codex-quota.py` blocks when either the weekly or the five-hour window is at or over the threshold, and returns `2` when a window is missing. It checked only the weekly window before.
+- `measure.py --days` now applies to every metric by record timestamp, including cost.
+- `measure.py` counts every `tool_use` block. Deduplicating by message id dropped parallel calls, so the pinned snapshot undercounts tool calls.
+- `codex-quota.py` ignores a window that has already reset.
+- Docs: corrected the rule for combining savings, and the main model (`opusplan`).
+
 ### Added
+
+- `tests/test_codex_quota.py` (7 tests), 3 tests for `measure.py`, and a GitHub Actions workflow. The suite now has 31 tests.
 
 - `scripts/make_charts.py`: builds four SVG charts (hero, tool calls, Read tokens, instruction budget) from a snapshot file. Stdlib only. Missing keys raise an error instead of being filled in.
 - `docs/snapshot-2026-12-16.txt`: pinned measurement snapshot. Every chart and every figure in the README comes from this file.

@@ -12,14 +12,16 @@ The script reads only aggregate counts from `~/.claude`. Charts are rebuilt from
 
 | Step | Rule |
 |---|---|
-| Window | Transcripts in `~/.claude/projects/*/*.jsonl` modified in the last N days |
-| Deduplication | Tool calls counted once per assistant `message.id`. A streamed message can appear on several lines |
+| Window | Records timestamped in the last N days |
+| Deduplication | Tool calls are counted once per `tool_use` id |
 | Bash classes | First word of the command: `rtk` wrapper, `grep`/`rg`, `cat`/`head`/`tail`, `find`/`ls`. Commands with other first words are counted only in the Bash total |
 | Read output | Characters returned by `tool_result` blocks for `Read` tool uses. Tokens are estimated as characters divided by 4 |
-| Cost | `~/.claude/metrics/costs.jsonl` is cumulative per session. The last row per `session_id` is the session total. Summing rows double-counts |
+| Cost | `~/.claude/metrics/costs.jsonl` holds a running total per session. Spend in the window is each session's last total in it, minus its last total before it |
 | Config | Counts of files in `skills/`, `agents/`, `commands/`, `hooks/`. Names are not printed |
 
 ## Results
+
+The pinned snapshot predates a fix to `measure.py`. It selected transcripts by file modification time and summed cost over every tracked session, so its figures, cost in particular, are not strictly limited to 30 days. It also deduplicated by message id, which dropped parallel tool calls, so its call counts and the ratios built on them are too low. The current script filters every metric by record timestamp and counts each `tool_use` id once. The snapshot has not been re-taken.
 
 Pinned snapshot: [`docs/snapshot-2026-12-16.txt`](snapshot-2026-12-16.txt), taken 2026-12-16. Window: 30 days. The charts in `assets/` are built from this file by `scripts/make_charts.py`. The live window moves as new transcripts arrive, so a fresh `measure.py` run will differ; the snapshot is the record.
 
@@ -69,7 +71,7 @@ These were stated in earlier notes and are wrong. They are listed so the record 
 | "18 graph calls vs 1,882 Reads" | 9 lookups vs 1,081 Reads | The first count included maintenance calls and repeated message records. The deduplicated count is above |
 | Cost of $14,562 | $1,336.22 | Hand-summing the cumulative tracker rows counted each session many times |
 | Bash `rtk` wrapper count of 104 | 81 | The earlier count came from an ad-hoc method that was not saved, so it cannot be reproduced. The script's count (first word is `rtk`) is the reproducible one |
-| Main model is `opusplan` | Main model is `haiku`, with `opusplan` as a planning option | The `settings.json` value was changed by hand and the record was not updated |
+| Main model is `opusplan` | Main model was `haiku` at the time (it is `opusplan` now) | The `settings.json` value was changed by hand and the record was not updated |
 
 ## Not measured yet
 
