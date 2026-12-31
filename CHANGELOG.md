@@ -11,9 +11,13 @@ All notable changes to this repository. Dates are the date of the change. Format
 - `tests/test_charts.py`: 3 tests for snapshot parsing, the savings formula and SVG validity. The suite now has 18 tests.
 - Sensitivity table in `docs/COMPARISON.md`: savings for `f` (redirect share) by `r` (graph reduction), all labelled as model estimates.
 - Every figure in the docs carries a label: measured, cited or model estimate.
+- `scripts/make_diagrams.py`: builds six SVG figures (Orca workspace, hook pipeline, model routing, memory flow, skill activation, two-agent flow). Stdlib only, deterministic output.
+- `tests/test_diagrams.py`: 3 tests. Every SVG is well-formed with a viewBox and title, every box stays inside its canvas, and committed assets match the generator byte for byte. The suite now has 21 tests.
 
 ### Changed
 
+- README rewritten as a full description of the setup: workspace, surfaces, rules, skills, agents and routing, hooks (shipped versus local), memory, two-agent flow, engineering practice, measurements, status and open items. Ten figures embedded. The pinned snapshot values and labels are unchanged.
+- Figures restyled to one editorial system: paper background, ink text, a single accent for gates and open items, hairline rules, figure numbers. The four snapshot charts use the same palette. No external style guide was applied.
 - README rewritten around the snapshot numbers, with embedded charts, a Bash breakdown and a Read ceiling. Earlier snapshot values (1,081 Reads, 446,572 tokens, $1,336.22) are replaced by the 2026-12-16 values.
 - `docs/MEASUREMENTS.md` gained a pinned-snapshot note and a budget row.
 - Git history was rewritten to remove author contact details from earlier commits.

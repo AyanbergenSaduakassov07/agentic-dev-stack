@@ -18,18 +18,20 @@ import os
 import sys
 from xml.sax.saxutils import escape
 
+# One editorial system shared with make_diagrams.py: paper, ink, one accent.
 PALETTE = {
-    "bg": "#0d1117",
-    "fg": "#e6edf3",
-    "muted": "#8b949e",
-    "grid": "#30363d",
-    "measured": "#2ea043",
-    "estimate": "#d29922",
-    "graph": "#58a6ff",
-    "raw": "#f0883e",
-    "limit": "#f85149",
+    "bg": "#f4f1ea",
+    "card": "#fbfaf6",
+    "fg": "#17150f",
+    "muted": "#6e685c",
+    "grid": "#cfc8b8",
+    "measured": "#17150f",
+    "estimate": "#b7ab94",
+    "graph": "#2b4c7e",
+    "raw": "#c2410c",
+    "limit": "#c2410c",
 }
-FONT = "font-family='Segoe UI,Helvetica,Arial,sans-serif'"
+FONT = "font-family='Helvetica Neue,Inter,Arial,sans-serif'"
 # Fraction of Read tokens the graph could save per redirected Read (cited: ~10x lower cost).
 GRAPH_REDUCTION = 0.90
 SHARE_STEPS = (0.25, 0.50, 1.00)
@@ -225,7 +227,7 @@ def hero(
     for i, (big, small, tag, color) in enumerate(tiles):
         x = 32 + i * (tile_w + 18)
         parts += [
-            f"<rect x='{x:.1f}' y='118' width='{tile_w:.1f}' height='160' rx='14' fill='#161b22' stroke='{PALETTE['grid']}'/>",
+            f"<rect x='{x:.1f}' y='118' width='{tile_w:.1f}' height='160' rx='2' fill='{PALETTE['card']}' stroke='{PALETTE['grid']}'/>",
             f"<rect x='{x:.1f}' y='118' width='6' height='160' rx='3' fill='{color}'/>",
             _text(x + 24, 180, big, size=40, weight=700, fill=color),
             _text(x + 24, 218, small, size=14, fill=PALETTE["fg"]),
