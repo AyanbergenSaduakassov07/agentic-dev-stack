@@ -15,6 +15,18 @@ Last updated 2026-12-31. The measurement window is the pinned snapshot of 2026-1
 
 ---
 
+## Current setup (31 December 2026)
+
+The sections below describe the fuller setup. This is what runs now; where they differ, this wins. Why it changed: [docs/HISTORY.md](docs/HISTORY.md).
+
+- **Workspace:** Orca, with worktrees and supervised workers.
+- **Agents:** Claude Code first, Antigravity second, Codex for review and second opinions because its quota runs out first.
+- **Default:** one agent per task, acceptance test written first, at most three unmerged worktrees per project. Swarms only for work that splits cleanly, with no nesting.
+- **Subagents:** four (code review, security review, Python review, end-to-end tests).
+- **Hooks:** destructive-command guard, lint and config protection. The graph gates are off.
+- **Memory:** loaded at session start and searched on demand. Decisions live in each repository.
+- **Checked:** a Claude worker and an Antigravity worker were each started through Orca, reported back and were released. Codex was not included in that check.
+
 ## Contents
 
 1. [The workspace: Orca](#1-the-workspace-orca)

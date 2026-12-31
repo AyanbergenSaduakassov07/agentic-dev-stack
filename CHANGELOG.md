@@ -4,6 +4,8 @@ All notable changes to this repository. Dates are the date of the change. Format
 
 ## [Unreleased]
 
+- Added `docs/HISTORY.md` and a "Current setup" section: the slimmed setup and why.
+
 ### Fixed
 
 - `codex-quota.py` blocks when either the weekly or the five-hour window is at or over the threshold, and returns `2` when a window is missing. It checked only the weekly window before.
